@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant - Menu & Billing</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Try loading QRCode from multiple sources -->
+    <!-- <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script> -->
+    <!-- <script>
+        // Fallback loader for QRCode library
+        (function() {
+            function loadQRCode() {
+                if (typeof QRCode !== 'undefined' || typeof qrcode !== 'undefined') {
+                    console.log('QRCode library loaded');
+                    return;
+                }
+                
+                // Try different QRCode libraries
+                const sources = [
+                    'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js',
+                    'https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js',
+                    'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js'
+                ];
+                
+                let index = 0;
+                function tryLoad() {
+                    if (index >= sources.length) {
+                        console.warn('All QRCode CDNs failed, will use fallback method');
+                        return;
+                    }
+                    
+                    const script = document.createElement('script');
+                    script.src = sources[index];
+                    script.async = true;
+                    script.onload = function() {
+                        console.log('QRCode loaded from source', index + 1);
+                    };
+                    script.onerror = function() {
+                        index++;
+                        tryLoad();
+                    };
+                    document.head.appendChild(script);
+                }
+                
+                tryLoad();
+            }
+            
+            // Try loading after page loads
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', loadQRCode);
+            } else {
+                loadQRCode();
+            }
+        })();
+    </script> -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+</head>
+<body>
+    <header>
+        <h1><i class="fas fa-utensils"></i> Restaurant Menu</h1>
+        <div class="header-buttons">
+            <button id="manageMenuBtn" class="btn btn-secondary"><i class="fas fa-utensils"></i> Manage Menu</button>
+            <button id="salesReportBtn" class="btn btn-secondary"><i class="fas fa-chart-line"></i> Sales Report</button>
+        </div>
+    </header>
+
+    <main>
+        <div class="container">
+            <section class="menu-section">
+                <h2><i class="fas fa-book-open"></i> Menu</h2>
+                <div id="menuGrid" class="menu-grid">
+                    <!-- Menu items will be dynamically loaded here -->
+                </div>
+            </section>
+
+            <aside class="cart-section" id="cartSection">
+                <button class="cart-close-btn" id="cartCloseBtn" style="display: none;">&times;</button>
+                <h2><i class="fas fa-shopping-cart"></i> Cart</h2>
+                <div id="cartItems" class="cart-items">
+                    <p class="empty-cart">Cart is empty</p>
+                </div>
+                <div class="cart-summary">
+                    <div class="total">
+                        <strong>Total: ₹<span id="cartTotal">0.00</span></strong>
+                    </div>
+                    <div class="cart-actions">
+                        <button id="clearCartBtn" class="btn btn-danger"><i class="fas fa-trash"></i> Clear Cart</button>
+                        <button id="payNowBtn" class="btn btn-primary"><i class="fas fa-credit-card"></i> Pay Now</button>
+                        <button id="printBillBtn" class="btn btn-secondary"><i class="fas fa-print"></i> Print Bill</button>
+                        <!-- User-provided QR image input: pick the QR image you want shown when clicking Pay Now -->
+                        <!-- <label for="qrImageInput" style="display:block;margin-top:8px;font-size:0.9em;color:#333;">Select QR image to display when paying:</label>
+                        <input id="qrImageInput" type="file" accept="image/*" style="display:block;margin-top:6px;" /> -->
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- Manage Menu Modal -->
+    <div id="manageMenuModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Manage Menu</h2>
+            <form id="menuForm">
+                <input type="hidden" id="menuItemId">
+                <div class="form-group">
+                    <label for="itemName">Item Name:</label>
+                    <input type="text" id="itemName" required>
+                </div>
+                <div class="form-group">
+                    <label for="itemPrice">Price (₹):</label>
+                    <input type="number" id="itemPrice" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label for="itemImage">Image URL:</label>
+                    <input type="text" id="itemImage" placeholder="Enter image URL or use placeholder">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Item</button>
+                    <button type="button" class="btn btn-secondary" id="cancelMenuBtn"><i class="fas fa-times"></i> Cancel</button>
+                </div>
+            </form>
+            <div class="menu-list">
+                <h3>Current Menu Items</h3>
+                <div id="menuListItems"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sales Report Modal -->
+    <div id="salesReportModal" class="modal">
+        <div class="modal-content large">
+            <span class="close">&times;</span>
+            <h2>Monthly Sales Report</h2>
+            <div class="report-controls">
+                <label for="monthFilter">Select Month:</label>
+                <input type="month" id="monthFilter">
+                <button id="exportCSVBtn" class="btn btn-secondary"><i class="fas fa-file-csv"></i> Export CSV</button>
+                <button id="exportPDFBtn" class="btn btn-secondary"><i class="fas fa-file-pdf"></i> Export PDF</button>
+            </div>
+            <div class="report-table-container">
+                <table id="salesReportTable" class="report-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Order ID</th>
+                            <th>Items</th>
+                            <th>Total (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="salesReportBody">
+                        <!-- Sales data will be loaded here -->
+                    </tbody>
+                </table>
+            </div>
+            <div class="report-summary">
+                <strong>Total Sales: ₹<span id="totalSales">0.00</span></strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- QR Code Modal -->
+    <div id="qrModal" class="modal">
+        <div class="modal-content qr-payment-modal">
+            <span class="close">&times;</span>
+            <div class="qr-payment-sign">
+                <div class="qr-payment-header">
+                    <div class="qr-payment-logo">
+                        <span class="g-letter">G</span>
+                        <span class="pay-text">Pay</span>
+                    </div>
+                    <div class="merchant-name">Restaurant</div>
+                </div>
+                <div id="qrCodeContainer">
+                    <!-- Image element used to display a user-provided QR image -->
+                    <img id="qrImage" src="images/product-jpeg.jpg" alt="QR Code" style="display:none;" />
+                    <div id="qrPlaceholder" style="text-align:center;padding:20px;color:#666;">Select a QR image above and then click <strong>Pay Now</strong> to display it here.</div>
+                </div>
+                <div class="qr-payment-footer">
+                    <p class="scan-text">Scan and pay with any BHIM UPI app</p>
+                    <div class="bhim-upi-logo">
+                        <span class="bhim-text">BHIM</span>
+                        <span class="upi-text">UPI</span>
+                    </div>
+                </div>
+                <div class="order-details">
+                    <p><strong>Order ID:</strong> <span id="orderIdDisplay"></span></p>
+                    <p><strong>Amount:</strong> ₹<span id="orderAmountDisplay"></span></p>
+                    <p><strong>Date:</strong> <span id="orderDateDisplay"></span></p>
+                </div>
+                <div class="qr-modal-actions">
+                    <button id="backToMenuBtn" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back to Menu</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile Cart Toggle Button -->
+    <button class="cart-toggle-btn" id="cartToggleBtn" title="View Cart">
+        <i class="fas fa-shopping-cart"></i>
+        <span class="cart-badge" id="cartBadge" style="display: none;">0</span>
+    </button>
+
+    <script src="script.js"></script>
+</body>
+</html>
+
